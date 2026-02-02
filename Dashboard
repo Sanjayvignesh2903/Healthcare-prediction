@@ -1,0 +1,248 @@
+import streamlit as st
+import pandas as pd
+import numpy as np
+import pickle
+import base64
+import time
+import plotly.graph_objects as go
+from google import genai
+from google.genai import types
+
+# --- 1. FULL-SCREEN CONFIGURATION ---
+st.set_page_config(
+    page_title="HealthGuard Intelligence", 
+    layout="wide",  # Forces wide mode across all screens
+    page_icon="🏥",
+    initial_sidebar_state="collapsed"
+)
+
+# --- 2. ASSET ENCODING ---
+def get_base64(file_path):
+    try:
+        with open(file_path, "rb") as f:
+            data = f.read()
+        return base64.b64encode(data).decode()
+    except: return ""
+
+SPLASH_IMG = r"C:\Users\sanja\OneDrive\Documents\DWMD\capstone\main-back.webp"
+WORKING_IMG = r"C:\Users\sanja\OneDrive\Documents\DWMD\capstone\background.avif"
+splash_bin = get_base64(SPLASH_IMG)
+working_bin = get_base64(WORKING_IMG)
+
+# --- 3. ADVANCED FULL-SCREEN & CLEAN UI CSS ---
+st.markdown(f"""
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@900&family=Orbitron:wght@700&family=Roboto:wght@400;700;900&display=swap');
+
+    /* Forces the application to use the maximum screen width and height */
+    .block-container {{
+        padding-top: 2rem !important;
+        padding-bottom: 0rem !important;
+        padding-left: 3rem !important;
+        padding-right: 3rem !important;
+        max-width: 100% !important;
+    }}
+
+    .stApp {{
+        background-image: url("data:image/avif;base64,{working_bin}");
+        background-size: cover; background-attachment: fixed;
+    }}
+
+    /* Full-Screen Splash Overlay */
+    #splash-screen {{
+        position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+        background-image: url("data:image/webp;base64,{splash_bin}");
+        background-size: cover; z-index: 99999;
+        display: flex; justify-content: center; align-items: center;
+        transition: opacity 1.5s ease-in-out;
+    }}
+    #splash-screen.fade-out {{ opacity: 0; pointer-events: none; }}
+
+    /* UNIQUE HEXAGONAL TITLE BOX */
+    .title-box-container {{
+        background: white;
+        padding: 15px 50px;
+        clip-path: polygon(10% 0%, 90% 0%, 100% 50%, 90% 100%, 10% 100%, 0% 50%);
+        box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        display: inline-block;
+        margin-bottom: 25px;
+    }}
+
+    .wave-text-animated {{
+        font-family: 'Montserrat', sans-serif;
+        font-size: 3.2rem;
+        font-weight: 900;
+        text-transform: uppercase;
+        background: linear-gradient(to right, #001F3F 20%, #1E90FF 40%, #ADD8E6 60%, #001F3F 80%);
+        background-size: 200% auto;
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        animation: shimmer-wave 4s linear infinite;
+    }}
+
+    @keyframes shimmer-wave {{
+        0% {{ background-position: 200% center; }}
+        100% {{ background-position: -200% center; }}
+    }}
+
+    /* ARTIFACT REMOVAL: ELIMINATING DOUBLE LINES */
+    div[data-baseweb="select"] > div, 
+    div[data-baseweb="input"] > div, 
+    div[role="button"], 
+    input {{
+        background-color: white !important;
+        border-radius: 10px !important;
+        border: 2.5px solid #1E90FF !important;
+        box-shadow: none !important;
+        outline: none !important;
+    }}
+
+    div[data-baseweb="select"] div {{
+        border: none !important;
+        box-shadow: none !important;
+    }}
+
+    div[data-baseweb="select"] *, input {{ 
+        color: #1E90FF !important; 
+        font-weight: 900 !important;
+        text-shadow: none !important;
+    }}
+
+    label, p, span {{ color: white !important; font-weight: 800 !important; text-shadow: 1px 1px 3px black; }}
+    .card {{ background: rgba(0, 0, 0, 0.65); padding: 35px; border-radius: 25px; border: 1px solid rgba(255,255,255,0.1); width: 100%; }}
+
+    [data-testid="stStatusWidget"], [data-testid="stSidebar"], .stDeployButton, footer {{ visibility: hidden; }}
+</style>
+""", unsafe_allow_html=True)
+
+# --- 4. DATA INITIALIZATION ---
+@st.cache_resource
+def load_and_init():
+    path = r"C:\Users\sanja\OneDrive\Documents\DWMD\capstone\healthcare_model.pkl"
+    with open(path, 'rb') as f:
+        return pickle.load(f)
+
+if 'app_start' not in st.session_state:
+    placeholder = st.empty()
+    with placeholder.container():
+        st.markdown(f'<div id="splash-screen"><div class="title-box-container"><div class="wave-text-animated">Healthcare Prediction</div></div></div>', unsafe_allow_html=True)
+        try:
+            st.session_state.model = load_and_init()['model']
+        except: pass
+        time.sleep(3.5)
+    st.markdown("""<script>document.getElementById('splash-screen').classList.add('fade-out');</script>""", unsafe_allow_html=True)
+    time.sleep(1.0)
+    st.session_state.app_start = True
+    st.session_state.view_mode = "dashboard"
+    st.rerun()
+
+API_KEY = "AIzaSyB5kjc7HmECP-86xIW7EkZHcpRSfLkL7VI"
+client = genai.Client(api_key=API_KEY)
+
+# --- 5. PAGE ROUTING ---
+
+if st.session_state.view_mode == "ai_consultation":
+    st.markdown("<div style='text-align:center;'><div class='title-box-container'><div class='wave-text-animated'>AI Consultation</div></div></div>", unsafe_allow_html=True)
+    with st.container():
+        st.markdown("<div style='background: white; padding: 45px; border-radius: 30px; border: 8px solid #1E90FF; box-shadow: 0 20px 60px black;'>", unsafe_allow_html=True)
+        st.markdown(f"<h2 style='color:#1E90FF; text-align:center;'>Clinical Insight: {st.session_state.res_label}</h2>", unsafe_allow_html=True)
+        user_q = st.text_input("Consult with the AI (e.g., 'Suggest a meal plan for this condition'):", placeholder="Type your query...")
+        
+        if user_q:
+            with st.spinner("AI analyzing clinical data..."):
+                try:
+                    prompt = f"Patient Status: {st.session_state.res_label}. Question: {user_q}. Provide wellness guidance."
+                    resp = client.models.generate_content(model="gemini-2.5-flash", contents=prompt)
+                    st.markdown(f"<div style='background:#F0F8FF; padding:25px; border-radius:15px; color:#001F3F; font-weight:800; border-left: 12px solid #1E90FF;'>{resp.text}</div>", unsafe_allow_html=True)
+                except: st.error("AI node unavailable.")
+
+        if st.button("⬅️ BACK TO ANALYTICS HUB", use_container_width=True):
+            st.session_state.view_mode = "dashboard"
+            st.rerun()
+        st.markdown("</div>", unsafe_allow_html=True)
+
+else:
+    st.markdown("<div style='text-align:center;'><div class='title-box-container'><div class='wave-text-animated'>Healthcare Prediction</div></div></div>", unsafe_allow_html=True)
+    
+    st.markdown('<div class="card">', unsafe_allow_html=True)
+    st.markdown("<h2 style='color:white; text-align:center; margin-bottom:2rem;'>📋 Comprehensive Diagnostic Input</h2>", unsafe_allow_html=True)
+
+    c_left, c_right = st.columns(2, gap="large")
+    with c_left:
+        with st.expander("👤 Mandatory Demographics", expanded=True):
+            age = st.slider("Age (Years)", 1, 100, 45)
+            gender = st.selectbox("Biological Sex", ["Male", "Female", "Prefer not to say"])
+            stay = st.number_input("Hospital Stay History (Days)", value=4)
+        with st.expander("🩺 Clinical Laboratory Metrics", expanded=True):
+            glucose = st.number_input("Glucose Level (mg/dL)", value=110.0)
+            bp = st.number_input("Blood Pressure (Systolic)", value=130.0)
+            bmi = st.number_input("BMI Score", value=25.0)
+            hba1c = st.number_input("HbA1c Level (%)", value=5.5)
+
+    with c_right:
+        with st.expander("🔬 Specialized Indicators", expanded=True):
+            oxygen = st.slider("Oxygen Saturation %", 70, 100, 95)
+            chol = st.number_input("Serum Cholesterol", value=200.0)
+            trig = st.number_input("Triglyceride Count", value=150.0)
+        with st.expander("🍏 Behavioral History", expanded=True):
+            family = st.selectbox("Family Medical History", ["No", "Yes", "Clinically Unknown"])
+            smoking = st.selectbox("Smoking Status", ["No", "Yes", "Clinically Unknown"])
+            alcohol = st.selectbox("Alcohol Consumption", ["No", "Yes", "Clinically Unknown"])
+            activity, diet, stress, sleep = st.slider("Physical Activity", 0, 10, 5), st.slider("Nutrition Score", 0, 10, 5), st.slider("Stress Index", 0, 10, 5), st.slider("Rest/Sleep", 1, 12, 7)
+
+    # 17-Feature Dataset Prep
+    g_val = 1 if gender == "Male" else (0 if gender == "Female" else 0.5)
+    def binary_map(v): return 1 if v == "Yes" else (0 if v == "No" else 0.5)
+    fam_v, sm_v, al_v = binary_map(family), binary_map(smoking), binary_map(alcohol)
+
+    input_data = pd.DataFrame([[age, g_val, glucose, bp, bmi, oxygen, stay, chol, trig, hba1c, sm_v, al_v, activity, diet, fam_v, stress, sleep]], 
+                            columns=['Age', 'Gender', 'Glucose', 'Blood Pressure', 'BMI', 'Oxygen Saturation', 'LengthOfStay', 'Cholesterol', 'Triglycerides', 'HbA1c', 'Smoking', 'Alcohol', 'Physical Activity', 'Diet Score', 'Family History', 'Stress Level', 'Sleep Hours'])
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    curr_color = st.session_state.get('res_color', "#FFD600")
+    st.markdown(f"<style>div.stButton>button{{background-color:{curr_color} !important; color:white; font-weight:900; width:100%; border-radius:60px; height:4.5rem; font-size:1.8rem; border:4.5px solid white;}}</style>", unsafe_allow_html=True)
+
+    if st.button("🚀 INITIATE CLINICAL SEVERITY SCAN"):
+        with st.spinner("Analyzing historical case-data..."):
+            time.sleep(1.8)
+            pred_idx = st.session_state.model.predict(input_data)[0]
+            labels = ["Diabetes", "Healthy", "Asthma", "Obesity", "Hypertension", "Arthritis", "Cancer"]
+            st.session_state.res_label = labels[pred_idx]
+            
+            if st.session_state.res_label == "Healthy":
+                st.session_state.res_color, st.session_state.res_score = "#28a745", 15
+            elif st.session_state.res_label in ["Asthma", "Arthritis", "Obesity"]:
+                st.session_state.res_color, st.session_state.res_score = "#fd7e14", 55
+            else:
+                st.session_state.res_color, st.session_state.res_score = "#8B0000", 92
+        st.rerun()
+
+    if 'res_label' in st.session_state:
+        st.markdown(f"""
+            <div style="background:{st.session_state.res_color}; padding:40px; border-radius:20px; text-align:center; border:6px solid white; box-shadow: 0 0 40px rgba(255,255,255,0.2);">
+                <h1 style="color:white !important; margin:0; font-size:5rem; font-family:'Orbitron', sans-serif; letter-spacing:4px;">STATUS: {st.session_state.res_label.upper()}</h1>
+            </div>
+        """, unsafe_allow_html=True)
+
+        # High-Performance Speedometer Gauge
+        
+        fig = go.Figure(go.Indicator(
+            mode = "gauge+number", value = st.session_state.res_score,
+            title = {'text': "Clinical Severity Level", 'font': {'color': 'white', 'family': 'Orbitron', 'size': 32}},
+            gauge = {
+                'axis': {'range': [None, 100], 'tickwidth': 3, 'tickcolor': "white"},
+                'bar': {'color': "white", 'thickness': 0.3},
+                'bgcolor': "rgba(0,0,0,0)", 'borderwidth': 6, 'bordercolor': "white",
+                'steps' : [
+                    {'range': [0, 35], 'color': "rgba(40, 167, 69, 0.9)"},
+                    {'range': [35, 75], 'color': "rgba(253, 126, 20, 0.9)"},
+                    {'range': [75, 100], 'color': "rgba(139, 0, 0, 0.9)"}],
+                'threshold' : {'line': {'color': "white", 'width': 8}, 'thickness': 0.85, 'value': st.session_state.res_score}
+            }))
+        fig.update_layout(paper_bgcolor = 'rgba(0,0,0,0)', font = {'color': "white", 'family': 'Orbitron'}, height=520)
+        st.plotly_chart(fig, use_container_width=True)
+
+        if st.button("🤖 CONSULT CLINICAL AI FOR CASE INSIGHTS", use_container_width=True):
+            st.session_state.view_mode = "ai_consultation"
+            st.rerun()
+    st.markdown('</div>', unsafe_allow_html=True)
